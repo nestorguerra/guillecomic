@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+<title>Guille Comic Reader</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+  :root {
+    --bg: #0a0a0a; --bg-panel: #141414; --bg-hover: #1e1e1e;
+    --bg-active: #252525; --text: #e8e8e8; --text-dim: #888;
+    --text-faint: #555; --accent: #f5c518; --accent-dim: rgba(245,197,24,0.12);
+    --border: #2a2a2a; --shadow: rgba(0,0,0,0.6); --radius: 12px;
+    --transition: 0.25s cubic-bezier(0.4,0,0.2,1);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body {
+    width:100%; height:100%; overflow:hidden;
+    background:var(--bg); color:var(--text);
+    font-family:'Inter',-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    user-select:none; -webkit-user-select:none;
+  }
+  /* ===== SCREENS ===== */
+  .screen { position:fixed; inset:0; transition:opacity 0.4s ease, visibility 0.4s ease; }
+  .screen.hidden { opacity:0; visibility:hidden; pointer-events:none; }
+
+  /* ===== LIBRARY ===== */
+  #library { overflow-y:auto; overflow-x:hidden; }
+  #library::-webkit-scrollbar { width:6px; }
+  #library::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
+  .lib-header {
+    text-align:center; padding:48px 20px 32px;
+    background:linear-gradient(180deg, #141414 0%, transparent 100%);
+    position:sticky; top:0; z-index:10;
+  }
+  .lib-header h1 {
+    font-size:36px; font-weight:800; letter-spacing:-1px;
+    background:linear-gradient(135deg, var(--accent), #ff6b35);
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+    background-clip:text;
+  }
+  .lib-header p { color:var(--text-dim); font-size:14px; margin-top:6px; }
+  .lib-grid {
+    display:grid; grid-template-columns:repeat(auto-fill, minmax(180px, 1fr));
+    gap:20px; padding:0 24px 48px; max-width:1200px; margin:0 auto;
+  }
+  .comic-card {
+    background:var(--bg-panel); border:1px solid var(--border);
+    border-radius:var(--radius); overflow:hidden; cursor:pointer;
+    transition:all var(--transition); position:relative;
+  }
+  .comic-card:hover {
+    transform:translateY(-6px); border-color:var(--text-faint);
+    box-shadow:0 16px 48px rgba(0,0,0,0.4);
+  }
+  .comic-card .cover {
+    width:100%; aspect-ratio:2/3; object-fit:cover;
+    background:var(--bg-hover); display:block;
+  }
+  .comic-card .card-info { padding:12px 14px 14px; }
+  .comic-card .card-title {
+    font-size:13px; font-weight:700; line-height:1.3;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+  }
+  .comic-card .card-author { font-size:11px; color:var(--text-dim); margin-top:3px; }
+  .comic-card .card-meta { font-size:10px; color:var(--text-faint); margin-top:4px; }
+  .comic-card .card-progress {
+    position:absolute; bottom:0; left:0; right:0; height:3px; background:var(--border);
+  }
+  .comic-card .card-progress-fill { height:100%; background:var(--accent); transition:width 0.3s; }
+
+  /* ===== VOLUME SELECTOR ===== */
+  #vol-screen { display:flex; flex-direction:column; align-items:center; overflow-y:auto; padding-top:20px; }
+  .vol-header { text-align:center; margin-bottom:24px; padding-top:40px; }
+  .vol-header h2 { font-size:28px; font-weight:800; }
+  .vol-header p { color:var(--text-dim); font-size:14px; margin-top:4px; }
+  .vol-back {
+    position:absolute; top:16px; left:16px; background:none; border:1px solid var(--border);
+    color:var(--text); border-radius:8px; padding:8px 14px; font-size:13px;
+    cursor:pointer; font-family:inherit; display:flex; align-items:center; gap:6px;
+    transition:all var(--transition);
+  }
+  .vol-back:hover { background:var(--bg-hover); }
+  .vol-grid {
+    display:flex; gap:14px; flex-wrap:wrap; justify-content:center;
+    max-width:900px; padding:0 20px 48px;
+  }
+  .vol-card {
+    width:160px; padding:22px 16px; background:var(--bg-panel);
+    border:1px solid var(--border); border-radius:var(--radius);
+    cursor:pointer; display:flex; flex-direction:column; align-items:center;
+    gap:8px; transition:all var(--transition); position:relative; overflow:hidden;
+  }
+  .vol-card:hover { border-color:var(--accent); transform:translateY(-3px); box-shadow:0 8px 32px rgba(245,197,24,0.06); }
+  .vol-card .vol-num { font-size:36px; font-weight:800; color:var(--accent); line-height:1; }
+  .vol-card .vol-title { font-size:12px; font-weight:600; text-align:center; line-height:1.3; }
+  .vol-card .vol-pages { font-size:11px; color:var(--text-dim); }
+  .vol-card .vol-prog { position:absolute; bottom:0; left:0; right:0; height:3px; background:var(--border); }
+  .vol-card .vol-prog-fill { height:100%; background:var(--accent); }
+
+  /* Compact issue grid for comics with many volumes */
+  .issue-grid {
+    display:grid; grid-template-columns:repeat(auto-fill, minmax(54px, 1fr));
+    gap:6px; max-width:700px; padding:0 20px 48px; width:100%;
+  }
+  .issue-chip {
+    aspect-ratio:1; display:flex; align-items:center; justify-content:center;
+    background:var(--bg-panel); border:1px solid var(--border); border-radius:8px;
+    font-size:14px; font-weight:700; color:var(--text-dim); cursor:pointer;
+    transition:all var(--transition); position:relative; overflow:hidden;
+  }
+  .issue-chip:hover { border-color:var(--accent); color:var(--accent); transform:scale(1.08); }
+  .issue-chip.special { border-color:#444; }
+  .issue-chip .chip-prog {
+    position:absolute; bottom:0; left:0; right:0; height:2px; background:var(--border);
+  }
+  .issue-chip .chip-prog-fill { height:100%; background:var(--accent); }
+
+  /* ===== READER ===== */
+  #reader { display:flex; flex-direction:column; }
+  #topbar {
+    height:50px; min-height:50px; background:var(--bg-panel);
+    border-bottom:1px solid var(--border); display:flex; align-items:center;
+    padding:0 14px; gap:8px; z-index:100;
+    transition:transform 0.3s ease, opacity 0.3s ease;
+  }
+  #topbar.bar-hidden { transform:translateY(-100%); opacity:0; }
+  .btn {
+    background:none; border:1px solid var(--border); color:var(--text);
+    border-radius:8px; padding:5px 10px; font-size:12px; font-weight:500;
+    cursor:pointer; transition:all var(--transition); display:flex;
+    align-items:center; gap:5px; font-family:inherit; white-space:nowrap;
+  }
+  .btn:hover { background:var(--bg-hover); border-color:var(--text-faint); }
+  .btn.active { background:var(--accent-dim); border-color:var(--accent); color:var(--accent); }
+  .btn svg { width:15px; height:15px; flex-shrink:0; }
+  .spacer { flex:1; }
+  #page-info { font-size:12px; color:var(--text-dim); font-weight:500; cursor:pointer; text-align:center; min-width:80px; }
+  #vol-label { font-size:13px; font-weight:600; }
+
+  #canvas-area {
+    flex:1; position:relative; overflow:hidden;
+    display:flex; align-items:center; justify-content:center;
+  }
+  #canvas-area.grabbing { cursor:grabbing; }
+  .nav-zone {
+    position:absolute; top:0; bottom:0; width:22%; z-index:10; cursor:pointer;
+    display:flex; align-items:center; transition:background 0.2s;
+  }
+  .nav-zone:hover { background:rgba(255,255,255,0.02); }
+  .nav-zone.left { left:0; justify-content:flex-start; padding-left:16px; }
+  .nav-zone.right { right:0; justify-content:flex-end; padding-right:16px; }
+  .nav-zone .arrow {
+    width:40px; height:40px; border-radius:50%;
+    background:rgba(0,0,0,0.5); border:1px solid var(--border);
+    display:flex; align-items:center; justify-content:center;
+    opacity:0; transition:opacity 0.2s; color:var(--text);
+  }
+  .nav-zone:hover .arrow { opacity:1; }
+
+  #page-container {
+    display:flex; align-items:center; justify-content:center; gap:2px;
+    transition:transform 0.1s ease; will-change:transform;
+  }
+  #page-container img {
+    max-height:calc(100vh - 96px); max-width:48vw; object-fit:contain;
+    border-radius:2px; box-shadow:0 4px 24px var(--shadow);
+    transition:opacity 0.3s; background:#1a1a1a;
+  }
+  #page-container.single img { max-width:96vw; }
+  #page-container img.loading { opacity:0.2; min-width:280px; min-height:420px; }
+  #page-container.turn-next { animation:turnN 0.3s ease; }
+  #page-container.turn-prev { animation:turnP 0.3s ease; }
+  @keyframes turnN { 0%{transform:translateX(0);opacity:1}40%{transform:translateX(-25px);opacity:0.5}100%{transform:translateX(0);opacity:1} }
+  @keyframes turnP { 0%{transform:translateX(0);opacity:1}40%{transform:translateX(25px);opacity:0.5}100%{transform:translateX(0);opacity:1} }
+
+  #bottombar {
+    height:44px; min-height:44px; background:var(--bg-panel);
+    border-top:1px solid var(--border); display:flex; align-items:center;
+    padding:0 16px; gap:10px; z-index:100;
+    transition:transform 0.3s ease, opacity 0.3s ease;
+  }
+  #bottombar.bar-hidden { transform:translateY(100%); opacity:0; }
+  #progress-slider {
+    flex:1; height:4px; -webkit-appearance:none; appearance:none;
+    background:var(--border); border-radius:2px; outline:none; cursor:pointer;
+  }
+  #progress-slider:hover { height:7px; }
+  #progress-slider::-webkit-slider-thumb {
+    -webkit-appearance:none; width:14px; height:14px;
+    background:var(--accent); border-radius:50%; cursor:pointer;
+    border:2px solid var(--bg-panel); box-shadow:0 2px 6px rgba(0,0,0,0.4);
+  }
+  #slider-pct { font-size:11px; color:var(--text-dim); min-width:32px; text-align:right; }
+
+  /* Modals & overlays */
+  .overlay {
+    position:fixed; inset:0; z-index:5000; background:rgba(0,0,0,0.7);
+    display:flex; align-items:center; justify-content:center;
+    opacity:0; visibility:hidden; transition:all 0.2s; backdrop-filter:blur(4px);
+  }
+  .overlay.vis { opacity:1; visibility:visible; }
+  .modal {
+    background:var(--bg-panel); border:1px solid var(--border);
+    border-radius:14px; padding:24px; width:320px; max-width:90vw;
+    display:flex; flex-direction:column; gap:14px;
+  }
+  .modal h3 { font-size:15px; font-weight:700; }
+  .modal input {
+    background:var(--bg); border:1px solid var(--border); color:var(--text);
+    padding:10px 12px; border-radius:8px; font-size:15px; font-family:inherit; outline:none;
+  }
+  .modal input:focus { border-color:var(--accent); }
+  .modal-actions { display:flex; gap:8px; justify-content:flex-end; }
+  .btn-go {
+    background:var(--accent); color:#000; border:none; padding:8px 18px;
+    border-radius:8px; font-weight:600; cursor:pointer; font-size:13px; font-family:inherit;
+  }
+  .btn-x {
+    background:var(--bg-hover); color:var(--text); border:1px solid var(--border);
+    padding:8px 14px; border-radius:8px; cursor:pointer; font-size:13px; font-family:inherit;
+  }
+  #toast {
+    position:fixed; bottom:72px; left:50%; transform:translateX(-50%) translateY(16px);
+    background:var(--bg-panel); border:1px solid var(--accent); color:var(--text);
+    padding:8px 18px; border-radius:10px; font-size:12px; font-weight:500;
+    z-index:6000; opacity:0; pointer-events:none; transition:all 0.3s;
+    box-shadow:0 6px 24px rgba(0,0,0,0.4);
+  }
+  #toast.vis { opacity:1; transform:translateX(-50%) translateY(0); }
+
+  /* Help */
+  .help-box { width:420px; }
+  .sc-row { display:flex; justify-content:space-between; align-items:center; padding:7px 0; border-bottom:1px solid var(--border); }
+  .sc-row:last-child { border-bottom:none; }
+  .sc-row kbd {
+    background:var(--bg); border:1px solid var(--border); padding:2px 7px;
+    border-radius:5px; font-size:11px; font-family:'Inter',monospace; font-weight:600; color:var(--accent);
+  }
+  .sc-desc { font-size:12px; color:var(--text-dim); }
+
+  /* Zoom */
+  #canvas-area.zoom-on #page-container img { max-height:none; max-width:none; cursor:grab; }
+  #canvas-area.zoom-on .nav-zone { display:none; }
+
+  /* Loading */
+  .load-msg {
+    display:flex; flex-direction:column; align-items:center; gap:12px;
+    color:var(--text-dim); font-size:13px;
+  }
+  .spin { width:28px; height:28px; border:3px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:sp 0.7s linear infinite; }
+  @keyframes sp { to{transform:rotate(360deg)} }
+
+  @media(max-width:768px) {
+    .lib-grid { grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:12px; padding:0 14px 32px; }
+    .lib-header h1 { font-size:26px; }
+    .lib-header { padding:28px 14px 20px; }
+    #topbar { padding:0 8px; gap:4px; }
+    .btn { padding:4px 7px; font-size:11px; }
+    .mob-hide { display:none!important; }
+    #page-container img { max-width:98vw; }
+    #page-container.single img { max-width:100vw; }
+    .vol-card { width:130px; padding:16px 12px; }
+    .vol-card .vol-num { font-size:28px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- LIBRARY -->
+<div id="library" class="screen">
+  <div class="lib-header">
+    <h1>Guille Comic Reader</h1>
+    <p id="lib-count"></p>
+  </div>
+  <div class="lib-grid" id="lib-grid"></div>
+</div>
+
+<!-- VOLUME SELECTOR -->
+<div id="vol-screen" class="screen hidden">
+  <button class="vol-back" onclick="showLibrary()">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+    Library
+  </button>
+  <div class="vol-header">
+    <h2 id="vs-title"></h2>
+    <p id="vs-author"></p>
+  </div>
+  <div class="vol-grid" id="vs-grid"></div>
+</div>
+
+<!-- READER -->
+<div id="reader" class="screen hidden">
+  <div id="topbar">
+    <button class="btn" onclick="exitReader()" title="Back">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <span id="vol-label" class="mob-hide"></span>
+    <div class="spacer"></div>
+    <span id="page-info" onclick="showJump()"></span>
+    <div class="spacer"></div>
+    <button class="btn mob-hide" id="btn-spread" onclick="toggleSpread()" title="Spread (D)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="8" height="18" rx="1"/><rect x="14" y="3" width="8" height="18" rx="1"/></svg>
+    </button>
+    <button class="btn" id="btn-zoom" onclick="toggleZoom()" title="Zoom (Z)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/><path d="M11 8v6M8 11h6"/></svg>
+    </button>
+    <button class="btn" id="btn-bm" onclick="toggleBookmark()" title="Bookmark (B)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg>
+    </button>
+    <button class="btn" onclick="toggleFS()" title="Fullscreen (F)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3"/></svg>
+    </button>
+    <button class="btn" onclick="toggleHelp()" title="Help (?)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 015.12 1.5c0 1.5-2.12 2-2.12 3.5M12 17h.01"/></svg>
+    </button>
+  </div>
+  <div id="canvas-area">
+    <div class="nav-zone left" onclick="prevPage()"><div class="arrow"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg></div></div>
+    <div id="page-container"></div>
+    <div class="nav-zone right" onclick="nextPage()"><div class="arrow"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg></div></div>
+  </div>
+  <div id="bottombar">
+    <input type="range" id="progress-slider" min="0" max="100" value="0" oninput="onSlide(this.value)" onchange="onSlideEnd(this.value)">
+    <span id="slider-pct">0%</span>
+  </div>
+</div>
+
+<!-- JUMP MODAL -->
+<div id="jump-modal" class="overlay" onclick="hideJump()">
+  <div class="modal" onclick="event.stopPropagation()">
+    <h3>Go to page</h3>
+    <input type="number" id="jump-input" min="1" placeholder="Page number...">
+    <div class="modal-actions">
+      <button class="btn-x" onclick="hideJump()">Cancel</button>
+      <button class="btn-go" onclick="doJump()">Go</button>
+    </div>
+  </div>
+</div>
+
+<!-- HELP -->
+<div id="help-modal" class="overlay" onclick="toggleHelp()">
+  <div class="modal help-box" onclick="event.stopPropagation()">
+    <h3 style="color:var(--accent)">Keyboard Shortcuts</h3>
+    <div class="sc-row"><span class="sc-desc">Next page</span><span><kbd>&rarr;</kbd> <kbd>Space</kbd></span></div>
+    <div class="sc-row"><span class="sc-desc">Previous page</span><span><kbd>&larr;</kbd></span></div>
+    <div class="sc-row"><span class="sc-desc">First / Last page</span><span><kbd>Home</kbd> <kbd>End</kbd></span></div>
+    <div class="sc-row"><span class="sc-desc">Two-page spread</span><span><kbd>D</kbd></span></div>
+    <div class="sc-row"><span class="sc-desc">Zoom toggle</span><span><kbd>Z</kbd></span></div>
+    <div class="sc-row"><span class="sc-desc">Fullscreen</span><span><kbd>F</kbd></span></div>
+    <div class="sc-row"><span class="sc-desc">Bookmark</span><span><kbd>B</kbd></span></div>
+    <div class="sc-row"><span class="sc-desc">Jump to page</span><span><kbd>G</kbd></span></div>
+    <div class="sc-row"><span class="sc-desc">Toggle UI</span><span><kbd>H</kbd></span></div>
+    <div class="sc-row"><span class="sc-desc">Back</span><span><kbd>Esc</kbd></span></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ============================================================
+//  COMIC LIBRARY DATA
+// ============================================================
+const LIBRARY = [
+  {
+    id:'invincible', title:'Invincible', author:'Robert Kirkman',
+    itemId:'invincible-compendiums',
+    server:'ia801608.us.archive.org', dir:'/10/items/invincible-compendiums',
+    volumes:[
+      {title:'Compendium One', prefix:'Invincible, Vol. 1', pages:1118},
+      {title:'Compendium Two', prefix:'Invincible, Vol. 2', pages:1129},
+      {title:'Compendium Three', prefix:'Invincible, Vol. 3', pages:1080},
+    ]
+  },
+  // === INVINCIBLE INDIVIDUAL ISSUES (generated) ===
+  {
+    id:'invincible-issues', title:'Invincible (145 Issues)', author:'Robert Kirkman',
+    itemId:'20210523_20210523_0901',
+    server:'ia600507.us.archive.org', dir:'/9/items/20210523_20210523_0901',
+    volumes: (function() {
+      // Page counts per issue
+      const pg = [17,27,27,25,28,23,26,29,29,24,24,23,27,23,31,30,27,32,32,26,25,29,25,29,27,49,22,19,30,23,22,20,22,22,21,22,20,22,22,21,22,25,24,27,21,22,23,23,23,20,38,22,25,26,23,23,30,31,23,22,29,21,19,19,19,21,21,21,22,20,22,21,22,24,23,47,24,25,25,28,23,28,27,25,23,26,26,25,27,24,27,27,27,23,30,32,31,28,31,29,43,31,31,29,32,30,31,23,31,31,25,32,29,31,32,27,30,29,31,23,22,23,24,22,23,24,23,24,23,23,24,24,24,25,24,24,22,23,23,25,24,23,37,23,56];
+      // Years per issue
+      const yr = [2005,2003,2003,2003,2003,2003,2003,2003,2004,2004,2004,2004,2004,2004,2004,2004,2004,2004,2004,2004,2005,2005,2005,2005,2005,2005,2005,2005,2006,2006,2006,2006,2006,2006,2006,2006,2006,2006,2006,2007,2007,2007,2007,2007,2007,2007,2007,2007,2008,2008,2008,2008,2008,2008,2008,2008,2008,2008,2009,2009,2009,2009,2009,2009,2009,2009,2009,2009,2009,2009,2010,2010,2010,2010,2010,2010,2010,2011,2011,2011,2011,2011,2011,2011,2011,2011,2011,2012,2012,2012,2012,2012,2012,2012,2012,2012,2012,2012,2012,2013,2013,2013,2013,2013,2013,2013,2013,2013,2014,2014,2014,2014,2014,2014,2014,2014,2015,2015,2015,2015,2015,2015,2015,2015,2015,2015,2015,2016,2016,2016,2016,2016,2017,2017,2017,2017,2017,2017,2017,2017,2017,2017,2017,2017,2018];
+      // Special filename overrides
+      const sp = {
+        0:'Invincible 000 (2005) (GrumpyBear-DCP)',
+        50:'Invincible 050 (2008) (3 covers) (digital) (Minutemen-InnerDemons)',
+        52:'Invincible 052 (2008) (2 covers) (digital) (Minutemen-InnerDemons)',
+        76:'Invincible 076 (2010) (digital) (HD) (Minutemen-InnerDemons)',
+        100:'Invincible 100 (2013) (8 covers) (digital+) (Minutemen-InnerDemons+Geist)',
+        103:'Invincible 103 (2013) (Digital) (Minutemen-InnerDemons)',
+        133:'Invincible 133 (2017) (2 covers) (digital+) (Minutemen-Faessla)',
+        135:'Invincible 135 (2017) (3 covers) (digital+) (Minutemen-Faessla)',
+      };
+      return Array.from({length:145}, (_,i) => {
+        const pad = String(i).padStart(3,'0');
+        let prefix;
+        if (sp[i]) prefix = sp[i];
+        else if (i>=138) prefix = `Invincible ${pad} (${yr[i]}) (Digital) (Zone-Empire)`;
+        else if (i>=121) prefix = `Invincible ${pad} (${yr[i]}) (digital) (Minutemen-Faessla)`;
+        else prefix = `Invincible ${pad} (${yr[i]}) (digital) (Minutemen-InnerDemons)`;
+        return { title:`#${pad}`, prefix, pages:pg[i] };
+      });
+    })()
+  },
+  {
+    id:'invincible-universe', title:'Invincible Universe Compendium', author:'Robert Kirkman & Various',
+    itemId:'invincible-universe-compendium-v-01-2023-digital-the-magicians-empire',
+    server:'ia801503.us.archive.org', dir:'/8/items/invincible-universe-compendium-v-01-2023-digital-the-magicians-empire',
+    volumes:[
+      {title:'Volume One', prefix:'Invincible Universe Compendium v01 (2023) (digital) (The Magicians-Empire)', pages:658},
+    ]
+  },
+  {
+    id:'atom-eve', title:'Invincible Presents: Atom Eve & Rex Splode', author:'Robert Kirkman & Benito Cereno',
+    itemId:'invincible-presents-v-01-atom-eve-rex-splode-2010-get-comics.-info',
+    server:'ia800405.us.archive.org', dir:'/26/items/invincible-presents-v-01-atom-eve-rex-splode-2010-get-comics.-info',
+    volumes:[
+      {title:'Volume One', prefix:'Invincible Presents v01 - Atom Eve & Rex Splode (2010) GetComics.INFO', pages:143},
+    ]
+  },
+  {
+    id:'walking-dead', title:'The Walking Dead', author:'Robert Kirkman',
+    itemId:'walkingdeadcompe0000kirk_e1j5',
+    server:'ia803406.us.archive.org', dir:'/2/items/walkingdeadcompe0000kirk_e1j5',
+    volumes:[
+      {title:'Compendium One', prefix:'walkingdeadcompe0000kirk_e1j5', pages:1072},
+    ]
+  },
+  {
+    id:'v-for-vendetta', title:'V for Vendetta', author:'Alan Moore & David Lloyd',
+    itemId:'v-for-vendetta-by-alan-moore-david-lloyd',
+    server:'ia800409.us.archive.org', dir:'/23/items/v-for-vendetta-by-alan-moore-david-lloyd',
+    volumes:[
+      {title:'Complete', prefix:'V for Vendetta by Alan Moore, David Lloyd', pages:286},
+    ]
+  },
+  {
+    id:'long-halloween', title:'Batman: The Long Halloween', author:'Jeph Loeb & Tim Sale',
+    itemId:'batman-the-long-halloween',
+    server:'ia903402.us.archive.org', dir:'/17/items/batman-the-long-halloween',
+    volumes:[
+      {title:'Complete', prefix:'Batman - The Long Halloween', pages:355},
+    ]
+  },
+  {
+    id:'dkr', title:'Batman: The Dark Knight Returns', author:'Frank Miller',
+    itemId:'BatmanTheDarkKnightReturns03of041986',
+    server:'ia802909.us.archive.org', dir:'/12/items/BatmanTheDarkKnightReturns03of041986',
+    volumes:[
+      {title:'Book One', prefix:'Batman The Dark Knight Returns 01 of 04 (1986)', pages:52},
+      {title:'Book Two', prefix:'Batman The Dark Knight Returns 02 of 04 (1986)', pages:52},
+      {title:'Book Three', prefix:'Batman The Dark Knight Returns 03 of 04 (1986)', pages:52},
+      {title:'Book Four', prefix:'Batman The Dark Knight Returns 04 of 04 (1986)', pages:52},
+    ]
+  },
+  {
+    id:'scott-pilgrim', title:'Scott Pilgrim', author:'Bryan Lee O\'Malley',
+    itemId:'6-scott-pilgrim',
+    server:'ia800504.us.archive.org', dir:'/0/items/6-scott-pilgrim',
+    volumes:[
+      {title:'Precious Little Life', prefix:'1# Scott Pilgrim\'s Precious Little Life', pages:179},
+      {title:'vs. the World', prefix:'2# Scott Pilgrim vs. the World', pages:205},
+      {title:'Infinite Sadness', prefix:'3# Scott Pilgrim and the Infinite Sadness', pages:228},
+      {title:'Gets It Together', prefix:'4# Scott Pilgrim Gets It Together', pages:239},
+      {title:'vs. The Universe', prefix:'5# Scott Pilgrim vs. The Universe', pages:218},
+      {title:'Finest Hour', prefix:'6# Scott Pilgrim\'s Finest Hour', pages:289},
+    ]
+  },
+  {
+    id:'maus', title:'Maus', author:'Art Spiegelman',
+    itemId:'maus_1-2_eng',
+    server:'ia801503.us.archive.org', dir:'/15/items/maus_1-2_eng',
+    volumes:[
+      {title:'My Father Bleeds History', prefix:'Maus', pages:154},
+      {title:'And Here My Troubles Began', prefix:'Maus II', pages:132},
+    ]
+  },
+  {
+    id:'bone', title:'Bone', author:'Jeff Smith',
+    itemId:'bone-jeff-smith',
+    server:'ia600609.us.archive.org', dir:'/14/items/bone-jeff-smith',
+    volumes:[
+      {title:'The Complete Cartoon Epic', prefix:'Bone - Jeff Smith', pages:1332},
+    ]
+  },
+  {
+    id:'arkham', title:'Arkham Asylum', author:'Grant Morrison & Dave McKean',
+    itemId:'arkhamasylumseri0000morr',
+    server:'ia800503.us.archive.org', dir:'/7/items/arkhamasylumseri0000morr',
+    volumes:[
+      {title:'A Serious House on Serious Earth', prefix:'arkhamasylumseri0000morr', pages:222},
+    ]
+  },
+  {
+    id:'sandman-overture', title:'The Sandman: Overture', author:'Neil Gaiman & J.H. Williams III',
+    itemId:'sandmanoverture0000gaim',
+    server:'ia801502.us.archive.org', dir:'/26/items/sandmanoverture0000gaim',
+    volumes:[
+      {title:'Overture', prefix:'sandmanoverture0000gaim', pages:242},
+    ]
+  },
+  {
+    id:'spawn', title:'Spawn Compendium', author:'Todd McFarlane',
+    itemId:'spawn-compendium-v01',
+    server:'ia800608.us.archive.org', dir:'/6/items/spawn-compendium-v01',
+    volumes:[
+      {title:'Volume One', prefix:'Spawn Compendium v01 (2021) (F) (Digital) (danke-Empire)', pages:1200},
+    ]
+  },
+  {
+    id:'y-last-man', title:'Y: The Last Man', author:'Brian K. Vaughan',
+    itemId:'y-the-last-man-volume-05-ring-of-truth-2005-pudgy-dcp',
+    server:'ia801008.us.archive.org', dir:'/19/items/y-the-last-man-volume-05-ring-of-truth-2005-pudgy-dcp',
+    volumes:[
+      {title:'Vol 1: Unmanned', prefix:'Y - THE LAST MAN - VOLUME 01 - UNMANNED (2003) (Pudgy-DCP)', pages:140},
+      {title:'Vol 2: Cycles', prefix:'Y - THE LAST MAN - VOLUME 02 - CYCLES (2003) (Pudgy-DCP)', pages:140},
+      {title:'Vol 3: One Small Step', prefix:'Y - THE LAST MAN - VOLUME 03 - ONE SMALL STEP (2004) (Pudgy-DCP)', pages:160},
+      {title:'Vol 4: Safeword', prefix:'Y - THE LAST MAN - VOLUME 04 - SAFEWORD (2004) (Pudgy-DCP)', pages:140},
+      {title:'Vol 5: Ring of Truth', prefix:'Y - THE LAST MAN - VOLUME 05 - RING OF TRUTH (2005) (Pudgy-DCP)', pages:170},
+      {title:'Vol 6: Girl on Girl', prefix:'Y - THE LAST MAN - VOLUME 06 - GIRL ON GIRL (2005) (Pudgy-DCP)', pages:130},
+      {title:'Vol 7: Paper Dolls', prefix:'Y - THE LAST MAN - VOLUME 07 - PAPER DOLLS (2006) (Pudgy-DCP)', pages:140},
+      {title:'Vol 8: Kimono Dragons', prefix:'Y - THE LAST MAN - VOLUME 08 - KIMONO DRAGONS (2006) (Pudgy-DCP)', pages:150},
+      {title:'Vol 9: Motherland', prefix:'Y - THE LAST MAN - VOLUME 09 - MOTHERLAND (2007) (Pudgy-DCP)', pages:140},
+      {title:'Vol 10: Whys & Wherefores', prefix:'Y - THE LAST MAN - VOLUME 10 - WHYS AND WHEREFORES (2008) (Pudgy-DCP)', pages:160},
+    ]
+  },
+];
+
+// ============================================================
+//  STATE
+// ============================================================
+let currentComic = null;
+let currentVol = null;   // volume index
+let currentPage = 0;
+let totalPages = 0;
+let isSpread = true;
+let isZoomed = false;
+let uiVis = true;
+let bookmarks = {};
+let zoomLvl = 1, panX = 0, panY = 0;
+let isDrag = false, dragSX = 0, dragSY = 0, lastPX = 0, lastPY = 0;
+const imgCache = new Map();
+const PRELOAD = 6;
+
+// ============================================================
+//  URL BUILDER
+// ============================================================
+function pageUrl(comic, volIdx, pg, scale=2) {
+  const v = comic.volumes[volIdx];
+  const pad = String(pg).padStart(4,'0');
+  const zip = `${comic.dir}/${v.prefix}_jp2.zip`;
+  const file = `${v.prefix}_jp2/${v.prefix}_${pad}.jp2`;
+  return `https://${comic.server}/BookReader/BookReaderImages.php?`+
+    `zip=${encodeURIComponent(zip)}&file=${encodeURIComponent(file)}`+
+    `&id=${comic.itemId}&scale=${scale}&rotate=0`;
+}
+
+// ============================================================
+//  METADATA FETCH (fallback for unknown page counts)
+// ============================================================
+async function fetchMeta(comic) {
+  try {
+    const r = await fetch(`https://archive.org/metadata/${comic.itemId}`);
+    const d = await r.json();
+    if (d.server) comic.server = d.server;
+    if (d.dir) comic.dir = d.dir;
+    if (d.files) {
+      for (const vol of comic.volumes) {
+        const fn = `${vol.prefix}_jp2.zip`;
+        const f = d.files.find(x => x.name === fn);
+        if (f && f.filecount) vol.pages = parseInt(f.filecount);
+      }
+    }
+    localStorage.setItem(`meta-${comic.id}`, JSON.stringify({
+      server: comic.server, dir: comic.dir,
+      pages: comic.volumes.map(v => v.pages)
+    }));
+  } catch(e) { console.warn('Meta fetch failed:', e); }
+}
+
+function loadCachedMeta(comic) {
+  try {
+    const c = JSON.parse(localStorage.getItem(`meta-${comic.id}`));
+    if (c) {
+      if (c.server) comic.server = c.server;
+      if (c.dir) comic.dir = c.dir;
+      if (c.pages) c.pages.forEach((p,i) => { if (p && comic.volumes[i]) comic.volumes[i].pages = p; });
+      return true;
+    }
+  } catch(e) {}
+  return false;
+}
+
+// ============================================================
+//  LIBRARY VIEW
+// ============================================================
+function renderLibrary() {
+  const grid = document.getElementById('lib-grid');
+  grid.innerHTML = '';
+  document.getElementById('lib-count').textContent = `${LIBRARY.length} comics available`;
+
+  LIBRARY.forEach(comic => {
+    loadCachedMeta(comic);
+    const totalPg = comic.volumes.reduce((s,v) => s + v.pages, 0);
+    const numVols = comic.volumes.length;
+    const progress = getComicProgress(comic);
+
+    const card = document.createElement('div');
+    card.className = 'comic-card';
+    card.onclick = () => selectComic(comic);
+    card.innerHTML = `
+      <img class="cover" src="https://archive.org/services/img/${comic.itemId}" alt="${comic.title}" loading="lazy"
+           onerror="this.style.background='linear-gradient(135deg,#1a1a2e,#16213e)';this.style.display='flex'">
+      <div class="card-info">
+        <div class="card-title">${comic.title}</div>
+        <div class="card-author">${comic.author}</div>
+        <div class="card-meta">${numVols > 1 ? numVols+' vols \u00b7 ' : ''}${totalPg.toLocaleString()} pages</div>
+      </div>
+      <div class="card-progress"><div class="card-progress-fill" style="width:${progress}%"></div></div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+function getComicProgress(comic) {
+  let totalRead = 0, totalPg = 0;
+  comic.volumes.forEach((v,i) => {
+    totalPg += v.pages;
+    const s = localStorage.getItem(`prog-${comic.id}-${i}`);
+    if (s) totalRead += parseInt(s);
+  });
+  return totalPg > 0 ? Math.round((totalRead / totalPg) * 100) : 0;
+}
+
+function showLibrary() {
+  saveProgress();
+  currentComic = null; currentVol = null;
+  show('library'); hide('vol-screen'); hide('reader');
+  if (isZoomed) toggleZoom();
+  renderLibrary();
+}
+
+// ============================================================
+//  COMIC SELECTION
+// ============================================================
+async function selectComic(comic) {
+  currentComic = comic;
+
+  // Fetch metadata if needed
+  if (!loadCachedMeta(comic)) fetchMeta(comic);
+
+  if (comic.volumes.length === 1) {
+    startReading(0);
+  } else {
+    showVolumes(comic);
+  }
+}
+
+function showVolumes(comic) {
+  hide('library'); show('vol-screen'); hide('reader');
+  document.getElementById('vs-title').textContent = comic.title;
+  document.getElementById('vs-author').textContent = comic.author;
+
+  const grid = document.getElementById('vs-grid');
+  grid.innerHTML = '';
+
+  // Use compact issue grid for comics with many volumes (>12)
+  if (comic.volumes.length > 12) {
+    grid.className = 'issue-grid';
+    comic.volumes.forEach((v, i) => {
+      const saved = parseInt(localStorage.getItem(`prog-${comic.id}-${i}`) || '0');
+      const pct = v.pages > 0 ? Math.round((saved / v.pages) * 100) : 0;
+      const chip = document.createElement('div');
+      chip.className = 'issue-chip' + (v.pages > 35 ? ' special' : '');
+      chip.onclick = () => startReading(i);
+      chip.title = `${v.title} (${v.pages}p)`;
+      chip.innerHTML = `${v.title.replace('#','')}
+        <div class="chip-prog"><div class="chip-prog-fill" style="width:${pct}%"></div></div>`;
+      grid.appendChild(chip);
+    });
+  } else {
+    grid.className = 'vol-grid';
+    comic.volumes.forEach((v, i) => {
+      const saved = parseInt(localStorage.getItem(`prog-${comic.id}-${i}`) || '0');
+      const pct = v.pages > 0 ? Math.round((saved / v.pages) * 100) : 0;
+      const card = document.createElement('div');
+      card.className = 'vol-card';
+      card.onclick = () => startReading(i);
+      card.innerHTML = `
+        <div class="vol-num">${i + 1}</div>
+        <div class="vol-title">${v.title}</div>
+        <div class="vol-pages">${v.pages.toLocaleString()} pages</div>
+        <div class="vol-prog"><div class="vol-prog-fill" style="width:${pct}%"></div></div>
+      `;
+      grid.appendChild(card);
+    });
+  }
+}
+
+function startReading(volIdx) {
+  currentVol = volIdx;
+  totalPages = currentComic.volumes[volIdx].pages;
+
+  const saved = localStorage.getItem(`prog-${currentComic.id}-${volIdx}`);
+  currentPage = saved ? parseInt(saved) : 0;
+  if (isSpread) currentPage -= currentPage % 2;
+
+  hide('library'); hide('vol-screen'); show('reader');
+  render();
+}
+
+function exitReader() {
+  saveProgress();
+  if (currentComic && currentComic.volumes.length > 1) {
+    showVolumes(currentComic);
+  } else {
+    showLibrary();
+  }
+  if (isZoomed) toggleZoom();
+}
+
+// ============================================================
+//  RENDERING
+// ============================================================
+function render() {
+  const c = document.getElementById('page-container');
+  c.innerHTML = '';
+  c.classList.toggle('single', !isSpread);
+
+  const makeImg = (pg) => {
+    const key = `${currentComic.id}-${currentVol}-${pg}`;
+    let img;
+    if (imgCache.has(key)) {
+      img = imgCache.get(key);
+      if (!img.complete) { img.classList.add('loading'); img.onload = () => img.classList.remove('loading'); }
+    } else {
+      img = new Image();
+      img.classList.add('loading');
+      img.src = pageUrl(currentComic, currentVol, pg);
+      img.onload = () => { img.classList.remove('loading'); adjustTotalIfNeeded(pg); };
+      img.onerror = () => {
+        // Try alt scale
+        if (!img._retry) { img._retry = true; img.src = pageUrl(currentComic, currentVol, pg, 4); }
+        else { handlePageError(pg); }
+      };
+      imgCache.set(key, img);
+    }
+    img.draggable = false;
+    img.alt = `Page ${pg + 1}`;
+    return img;
+  };
+
+  if (isSpread) {
+    c.appendChild(makeImg(currentPage));
+    if (currentPage + 1 < totalPages) c.appendChild(makeImg(currentPage + 1));
+  } else {
+    c.appendChild(makeImg(currentPage));
+  }
+
+  updateUI();
+  preload();
+  saveProgress();
+}
+
+function adjustTotalIfNeeded(pg) {
+  // If we loaded a page beyond our known total, expand
+  if (pg + 1 > totalPages) totalPages = pg + 1;
+}
+
+function handlePageError(pg) {
+  // If this page fails and we're near the end, shrink total
+  if (pg >= totalPages - 5 && pg < totalPages) {
+    totalPages = pg;
+    currentComic.volumes[currentVol].pages = pg;
+    render();
+  }
+}
+
+function preload() {
+  if (!currentComic) return;
+  const step = isSpread ? 2 : 1;
+  for (let i = 0; i < PRELOAD; i++) {
+    const pg = currentPage + (i + 1) * step;
+    if (pg < totalPages) {
+      const k = `${currentComic.id}-${currentVol}-${pg}`;
+      if (!imgCache.has(k)) {
+        const img = new Image();
+        img.src = pageUrl(currentComic, currentVol, pg);
+        imgCache.set(k, img);
+      }
+    }
+  }
+}
+
+// ============================================================
+//  NAVIGATION
+// ============================================================
+function nextPage() {
+  const step = isSpread ? 2 : 1;
+  if (currentPage + step < totalPages) { currentPage += step; animTurn('next'); }
+}
+function prevPage() {
+  const step = isSpread ? 2 : 1;
+  if (currentPage - step >= 0) { currentPage -= step; animTurn('prev'); }
+  else if (currentPage > 0) { currentPage = 0; animTurn('prev'); }
+}
+function goTo(pg) {
+  pg = Math.max(0, Math.min(totalPages - 1, pg));
+  if (isSpread) pg -= pg % 2;
+  currentPage = pg;
+  render();
+}
+function animTurn(dir) {
+  const c = document.getElementById('page-container');
+  c.classList.remove('turn-next','turn-prev');
+  void c.offsetWidth;
+  c.classList.add(`turn-${dir}`);
+  render();
+  setTimeout(() => c.classList.remove('turn-next','turn-prev'), 300);
+}
+
+// ============================================================
+//  UI
+// ============================================================
+function updateUI() {
+  const p = currentPage + 1;
+  const end = isSpread ? Math.min(currentPage + 2, totalPages) : p;
+  document.getElementById('page-info').textContent =
+    (isSpread && end > p) ? `${p}\u2013${end} / ${totalPages}` : `${p} / ${totalPages}`;
+  document.getElementById('vol-label').textContent =
+    currentComic.title + (currentComic.volumes.length > 1 ? ` \u00b7 ${currentComic.volumes[currentVol].title}` : '');
+  const sl = document.getElementById('progress-slider');
+  sl.max = totalPages - 1; sl.value = currentPage;
+  document.getElementById('slider-pct').textContent = `${Math.round(currentPage/(totalPages-1)*100)}%`;
+  document.getElementById('btn-bm').classList.toggle('active', !!bookmarks[`${currentComic.id}-${currentVol}-${currentPage}`]);
+  document.getElementById('btn-spread').classList.toggle('active', isSpread);
+  document.getElementById('btn-zoom').classList.toggle('active', isZoomed);
+}
+
+function onSlide(v) {
+  document.getElementById('slider-pct').textContent = `${Math.round(v/(totalPages-1)*100)}%`;
+  document.getElementById('page-info').textContent = `${parseInt(v)+1} / ${totalPages}`;
+}
+function onSlideEnd(v) { goTo(parseInt(v)); }
+
+function toggleSpread() {
+  isSpread = !isSpread;
+  if (isSpread) currentPage -= currentPage % 2;
+  if (isZoomed) toggleZoom();
+  render();
+  toast(isSpread ? 'Two-page spread' : 'Single page');
+  localStorage.setItem('cr-spread', isSpread ? '1' : '0');
+}
+function toggleZoom() {
+  isZoomed = !isZoomed;
+  const a = document.getElementById('canvas-area');
+  if (isZoomed) { zoomLvl=1.5; panX=0; panY=0; a.classList.add('zoom-on'); }
+  else { zoomLvl=1; panX=0; panY=0; a.classList.remove('zoom-on'); }
+  applyZoom(); updateUI();
+}
+function applyZoom() { document.getElementById('page-container').style.transform = `translate(${panX}px,${panY}px) scale(${zoomLvl})`; }
+function toggleFS() {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{});
+  else document.exitFullscreen();
+}
+function toggleUI() {
+  uiVis = !uiVis;
+  document.getElementById('topbar').classList.toggle('bar-hidden', !uiVis);
+  document.getElementById('bottombar').classList.toggle('bar-hidden', !uiVis);
+}
+function toggleBookmark() {
+  const k = `${currentComic.id}-${currentVol}-${currentPage}`;
+  if (bookmarks[k]) { delete bookmarks[k]; toast('Bookmark removed'); }
+  else { bookmarks[k] = Date.now(); toast('Bookmark added'); }
+  localStorage.setItem('cr-bm', JSON.stringify(bookmarks));
+  updateUI();
+}
+function showJump() {
+  document.getElementById('jump-modal').classList.add('vis');
+  const inp = document.getElementById('jump-input');
+  inp.max = totalPages; inp.value = ''; inp.placeholder = `1 \u2013 ${totalPages}`;
+  setTimeout(() => inp.focus(), 100);
+}
+function hideJump() { document.getElementById('jump-modal').classList.remove('vis'); }
+function doJump() {
+  const v = parseInt(document.getElementById('jump-input').value);
+  if (v >= 1 && v <= totalPages) { goTo(v-1); hideJump(); }
+}
+function toggleHelp() { document.getElementById('help-modal').classList.toggle('vis'); }
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('vis');
+  clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('vis'), 1800);
+}
+function saveProgress() {
+  if (currentComic && currentVol !== null)
+    localStorage.setItem(`prog-${currentComic.id}-${currentVol}`, currentPage);
+}
+
+function show(id) { document.getElementById(id).classList.remove('hidden'); }
+function hide(id) { document.getElementById(id).classList.add('hidden'); }
+
+// ============================================================
+//  KEYBOARD
+// ============================================================
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') {
+    if (e.key === 'Enter') doJump();
+    if (e.key === 'Escape') hideJump();
+    return;
+  }
+  const inReader = currentComic && currentVol !== null && !document.getElementById('reader').classList.contains('hidden');
+  switch(e.key) {
+    case 'ArrowRight': case ' ': if(inReader){e.preventDefault();nextPage();} break;
+    case 'ArrowLeft': if(inReader){e.preventDefault();prevPage();} break;
+    case 'Home': if(inReader){e.preventDefault();goTo(0);} break;
+    case 'End': if(inReader){e.preventDefault();goTo(totalPages-1);} break;
+    case 'd':case 'D': if(inReader)toggleSpread(); break;
+    case 'z':case 'Z': if(inReader)toggleZoom(); break;
+    case 'f':case 'F': if(inReader)toggleFS(); break;
+    case 'b':case 'B': if(inReader)toggleBookmark(); break;
+    case 'g':case 'G': if(inReader)showJump(); break;
+    case 'h':case 'H': if(inReader)toggleUI(); break;
+    case '?': if(inReader)toggleHelp(); break;
+    case 'Escape':
+      if(document.getElementById('help-modal').classList.contains('vis')) toggleHelp();
+      else if(document.getElementById('jump-modal').classList.contains('vis')) hideJump();
+      else if(isZoomed) toggleZoom();
+      else if(inReader) exitReader();
+      break;
+  }
+});
+
+// ============================================================
+//  MOUSE / TOUCH
+// ============================================================
+const ca = document.getElementById('canvas-area');
+ca.addEventListener('wheel', e => {
+  if(!isZoomed && !e.ctrlKey) return;
+  e.preventDefault();
+  if(!isZoomed) { isZoomed=true; zoomLvl=1; ca.classList.add('zoom-on'); updateUI(); }
+  zoomLvl = Math.max(0.5, Math.min(5, zoomLvl + (e.deltaY>0?-0.15:0.15)));
+  if(zoomLvl<=1) { isZoomed=false; zoomLvl=1; panX=0; panY=0; ca.classList.remove('zoom-on'); updateUI(); }
+  applyZoom();
+}, {passive:false});
+
+ca.addEventListener('mousedown', e => {
+  if(!isZoomed) return;
+  isDrag=true; dragSX=e.clientX; dragSY=e.clientY; lastPX=panX; lastPY=panY;
+  ca.classList.add('grabbing');
+});
+document.addEventListener('mousemove', e => {
+  if(!isDrag) return;
+  panX=lastPX+(e.clientX-dragSX); panY=lastPY+(e.clientY-dragSY); applyZoom();
+});
+document.addEventListener('mouseup', () => { isDrag=false; ca.classList.remove('grabbing'); });
+
+let tSX=0,tSY=0,tST=0,pinchD=0,lastTap=0;
+ca.addEventListener('touchstart', e => {
+  if(e.touches.length===2) { pinchD=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY); return; }
+  if(isZoomed) { isDrag=true; dragSX=e.touches[0].clientX; dragSY=e.touches[0].clientY; lastPX=panX; lastPY=panY; return; }
+  tSX=e.touches[0].clientX; tSY=e.touches[0].clientY; tST=Date.now();
+},{passive:true});
+ca.addEventListener('touchmove', e => {
+  if(e.touches.length===2) {
+    e.preventDefault();
+    const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+    if(!isZoomed&&d/pinchD>1.2) { isZoomed=true; zoomLvl=1; ca.classList.add('zoom-on'); updateUI(); }
+    if(isZoomed) { zoomLvl=Math.max(1,Math.min(5,d/pinchD*1.5)); applyZoom(); }
+    return;
+  }
+  if(isDrag&&isZoomed) { panX=lastPX+(e.touches[0].clientX-dragSX); panY=lastPY+(e.touches[0].clientY-dragSY); applyZoom(); }
+},{passive:false});
+ca.addEventListener('touchend', e => {
+  isDrag=false;
+  const now=Date.now();
+  if(now-lastTap<300&&e.changedTouches.length===1) { e.preventDefault(); toggleZoom(); }
+  lastTap=now;
+  if(isZoomed||!e.changedTouches.length) return;
+  const dx=e.changedTouches[0].clientX-tSX, dy=e.changedTouches[0].clientY-tSY;
+  if(now-tST<500&&Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5) { dx<0?nextPage():prevPage(); }
+});
+
+// ============================================================
+//  INIT
+// ============================================================
+(function init() {
+  const ss = localStorage.getItem('cr-spread');
+  if (ss !== null) isSpread = ss === '1';
+  else if (window.innerWidth < 768) isSpread = false;
+
+  const bm = localStorage.getItem('cr-bm');
+  if (bm) try { bookmarks = JSON.parse(bm); } catch(e){}
+
+  renderLibrary();
+})();
+
+setInterval(saveProgress, 30000);
+window.addEventListener('beforeunload', saveProgress);
+document.addEventListener('visibilitychange', () => { if(document.hidden) saveProgress(); });
+</script>
+</body>
+</html>
